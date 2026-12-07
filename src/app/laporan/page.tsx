@@ -5,6 +5,13 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatDecimal, formatRupiah } from '@/lib/calculations';
 import { CACHE_KEYS, readClientCache, writeClientCache } from '@/lib/clientCache';
+import {
+  MONTHS_LIST,
+  getCurrentMonthWita,
+  getGlobalSelectedMonth,
+  getTargetDateForMonth,
+  setGlobalSelectedMonth,
+} from '@/lib/selectedMonth';
 
 const monthsList = [
   { value: '2026-01', label: 'Januari 2026' },
@@ -45,14 +52,6 @@ function getCurrentQuarter() {
   const now = new Date();
   const q = Math.ceil((now.getMonth() + 1) / 3);
   return `${now.getFullYear()}-Q${q}`;
-}
-
-function getCurrentMonthWita() {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(new Date()).substring(0, 7);
-  } catch {
-    return new Date().toISOString().substring(0, 7);
-  }
 }
 
 function getPreviousMonth(monthStr: string) {
@@ -124,6 +123,11 @@ export default function LaporanPage() {
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthWita());
   const [selectedQuarter, setSelectedQuarter] = useState<string>(getCurrentQuarter());
 
+  // Sync globally selected month on mount
+  useLayoutEffect(() => {
+    setSelectedMonth(getGlobalSelectedMonth());
+  }, []);
+
   const [currentData, setCurrentData] = useState<any>(null);
   const [prevData, setPrevData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -159,10 +163,10 @@ export default function LaporanPage() {
     }
 
     if (reportType === 'monthly') {
-      // Fetch selected month (target last day e.g. 28) and previous month
+      // Fetch selected month and previous month
       Promise.all([
-        fetch(`/api/dashboard?date=${selectedMonth}-28`).then((r) => r.json()).catch(() => null),
-        fetch(`/api/dashboard?date=${prevMonth}-28`).then((r) => r.json()).catch(() => null),
+        fetch(`/api/dashboard?date=${getTargetDateForMonth(selectedMonth)}`).then((r) => r.json()).catch(() => null),
+        fetch(`/api/dashboard?date=${getTargetDateForMonth(prevMonth)}`).then((r) => r.json()).catch(() => null),
       ]).then(([cur, prev]) => {
         setCurrentData(cur);
         setPrevData(prev);
@@ -290,10 +294,13 @@ export default function LaporanPage() {
             {reportType === 'monthly' ? (
               <select
                 value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
+                onChange={(e) => {
+                  setSelectedMonth(e.target.value);
+                  setGlobalSelectedMonth(e.target.value);
+                }}
                 className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none flex-1"
               >
-                {monthsList.map((m) => (
+                {MONTHS_LIST.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label} {m.value === getCurrentMonthWita() ? '(Bulan Ini)' : ''}
                   </option>

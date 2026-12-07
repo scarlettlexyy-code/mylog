@@ -6,6 +6,7 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatDecimal } from '@/lib/calculations';
 import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
+import { getCurrentMonthWita, getGlobalSelectedMonth, getMonthLabel } from '@/lib/selectedMonth';
 
 const filterTabs = ['All', 'Meter', 'Fuel', 'Expense', 'Budget', 'System'];
 
@@ -140,6 +141,12 @@ export default function AuditPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState('All');
   const [search, setSearch] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthWita());
+  const [monthScope, setMonthScope] = useState<'selected' | 'all'>('selected');
+
+  useLayoutEffect(() => {
+    setSelectedMonth(getGlobalSelectedMonth());
+  }, []);
 
   // Update modal state
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -197,6 +204,14 @@ export default function AuditPage() {
     const q = search.trim().toLowerCase();
 
     return logs.filter((log) => {
+      // 0. Selected Month Scope Filter
+      if (monthScope === 'selected' && selectedMonth) {
+        const td = String(log.targetDate || '').split('T')[0];
+        const ts = String(log.timestamp || '');
+        const matchesMonth = td.startsWith(selectedMonth) || (!td && ts.startsWith(selectedMonth));
+        if (!matchesMonth) return false;
+      }
+
       // 1. Filter Tab
       const dt = String(log.dataType || '').toLowerCase();
       let matchTab = true;
@@ -232,7 +247,7 @@ export default function AuditPage() {
         prevVal.includes(q)
       );
     });
-  }, [logs, activeFilter, search]);
+  }, [logs, activeFilter, search, monthScope, selectedMonth]);
 
   // Today count in Makassar WITA (UTC+8)
   const todayWita = useMemo(() => {
@@ -429,6 +444,33 @@ export default function AuditPage() {
             <div className="text-xl font-black text-blue-600">100%</div>
             <div className="text-[10px] text-gray-400 font-semibold">Kepatuhan</div>
             <div className="text-[10px] text-blue-600 font-bold mt-0.5">Agranusa</div>
+          </div>
+        </div>
+
+        {/* Month Scope Switcher (Synced with Dashboard Utama) */}
+        <div className="flex items-center justify-between bg-white rounded-2xl p-2 border border-gray-100 shadow-sm mb-3">
+          <span className="text-[11px] font-bold text-gray-500 pl-2">
+            📅 Periode: <strong className="text-gray-900">{monthScope === 'selected' ? getMonthLabel(selectedMonth) : 'Semua Bulan'}</strong>
+          </span>
+          <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setMonthScope('selected')}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                monthScope === 'selected' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'
+              }`}
+            >
+              Bulan Terpilih
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonthScope('all')}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                monthScope === 'all' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'
+              }`}
+            >
+              Semua
+            </button>
           </div>
         </div>
 

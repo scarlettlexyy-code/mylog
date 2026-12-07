@@ -5,6 +5,7 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatThousands, parseThousands } from '@/lib/calculations';
 import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
+import { MONTHS_LIST, getCurrentMonthWita, getGlobalSelectedMonth, setGlobalSelectedMonth } from '@/lib/selectedMonth';
 
 // Indonesian month labels
 const months = [
@@ -69,7 +70,7 @@ const CategoryBar = ({
 };
 
 export default function AnggaranPage() {
-  const [month, setMonth] = useState(getCurrentMonth());
+  const [month, setMonth] = useState(getCurrentMonthWita());
   const [budget, setBudget] = useState<any>(null);
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -88,6 +89,11 @@ export default function AnggaranPage() {
   // Mode: isEditing false means view/locked mode with "Edit Anggaran" button
   const [isEditing, setIsEditing] = useState(false);
   const [hasSavedBudget, setHasSavedBudget] = useState(false);
+
+  // Sync globally selected month on mount
+  useLayoutEffect(() => {
+    setMonth(getGlobalSelectedMonth());
+  }, []);
 
   // Pre-paint synchronous cache restoration for dashboard actuals
   useLayoutEffect(() => {
@@ -391,10 +397,13 @@ export default function AnggaranPage() {
             </svg>
             <select
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={(e) => {
+                setMonth(e.target.value);
+                setGlobalSelectedMonth(e.target.value);
+              }}
               className="text-sm font-bold text-gray-900 bg-transparent focus:outline-none flex-1 cursor-pointer"
             >
-              {months.map((m) => (
+              {MONTHS_LIST.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>

@@ -6,6 +6,14 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatDecimal, formatRupiah } from '@/lib/calculations';
 import { CACHE_KEYS, readClientCache, writeClientCache } from '@/lib/clientCache';
+import {
+  MONTHS_LIST,
+  getCurrentMonthWita,
+  getGlobalSelectedMonth,
+  getTargetDateForMonth,
+  getTodayWita,
+  setGlobalSelectedMonth,
+} from '@/lib/selectedMonth';
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -21,18 +29,6 @@ function getTodayFormatted() {
     month: 'long',
     year: 'numeric',
   });
-}
-
-function getTodayWita() {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(new Date());
-  } catch {
-    return new Date().toISOString().split('T')[0];
-  }
-}
-
-function getCurrentMonthWita() {
-  return getTodayWita().substring(0, 7);
 }
 
 const KpiCard = ({
@@ -118,7 +114,8 @@ const CategoryBar = ({
 };
 
 export default function DashboardPage() {
-  const currentMonth = getCurrentMonthWita();
+  const defaultMonth = getCurrentMonthWita();
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -132,47 +129,78 @@ export default function DashboardPage() {
   const [pickerDate, setPickerDate] = useState(getTodayWita());
   const [pickerLoading, setPickerLoading] = useState(false);
 
-  // Synchronous pre-paint hydration from persistent localStorage (< 2ms, zero flicker, zero hydration mismatch)
+  // Restore globally selected month on mount (before paint)
   useLayoutEffect(() => {
-    const cached = readClientCache<any>(CACHE_KEYS.DASHBOARD);
+    const globalMonth = getGlobalSelectedMonth();
+    if (globalMonth !== selectedMonth) {
+      setSelectedMonth(globalMonth);
+    }
+    const cacheKey = `${CACHE_KEYS.DASHBOARD}_${globalMonth}`;
+    const cached =
+      readClientCache<any>(cacheKey) ||
+      (globalMonth === defaultMonth ? readClientCache<any>(CACHE_KEYS.DASHBOARD) : null);
     if (cached) {
       setData(cached);
       setLoading(false);
     }
     const savedBudget =
-      readClientCache<any>(`mylog_user_budget_${currentMonth}`) ||
-      readClientCache<any>(`mylog_budget_${currentMonth}`);
-    if (savedBudget) {
-      setLocalBudget(savedBudget);
+      readClientCache<any>(`mylog_user_budget_${globalMonth}`) ||
+      readClientCache<any>(`mylog_budget_${globalMonth}`);
+    setLocalBudget(savedBudget || null);
+  }, []);
+
+  // Also restore cache immediately whenever selectedMonth changes
+  useLayoutEffect(() => {
+    const cacheKey = `${CACHE_KEYS.DASHBOARD}_${selectedMonth}`;
+    const cached =
+      readClientCache<any>(cacheKey) ||
+      (selectedMonth === defaultMonth ? readClientCache<any>(CACHE_KEYS.DASHBOARD) : null);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
     }
-  }, [currentMonth]);
+    const savedBudget =
+      readClientCache<any>(`mylog_user_budget_${selectedMonth}`) ||
+      readClientCache<any>(`mylog_budget_${selectedMonth}`);
+    setLocalBudget(savedBudget || null);
+    setPickerDate(getTargetDateForMonth(selectedMonth));
+  }, [selectedMonth, defaultMonth]);
 
   useEffect(() => {
-    const today = getTodayWita();
+    let active = true;
+    const targetDate = getTargetDateForMonth(selectedMonth);
     setIsSyncing(true);
-    fetch(`/api/dashboard?date=${today}`)
+
+    fetch(`/api/dashboard?date=${targetDate}`)
       .then((r) => r.json())
       .then((j) => {
+        if (!active) return;
         setData(j);
         setLoading(false);
-        writeClientCache(CACHE_KEYS.DASHBOARD, j);
+        writeClientCache(`${CACHE_KEYS.DASHBOARD}_${selectedMonth}`, j);
+        if (selectedMonth === defaultMonth) {
+          writeClientCache(CACHE_KEYS.DASHBOARD, j);
+        }
       })
       .catch((err) => {
         console.error('Error loading dashboard:', err);
-        setLoading(false);
+        if (active) setLoading(false);
       })
       .finally(() => {
-        setIsSyncing(false);
+        if (active) setIsSyncing(false);
       });
 
-    // Re-check local storage for user budget
-    const saved =
-      readClientCache<any>(`mylog_user_budget_${currentMonth}`) ||
-      readClientCache<any>(`mylog_budget_${currentMonth}`);
-    if (saved) {
-      setLocalBudget(saved);
-    }
-  }, [currentMonth]);
+    return () => {
+      active = false;
+    };
+  }, [selectedMonth, defaultMonth]);
+
+  const handleMonthChange = (newMonth: string) => {
+    setSelectedMonth(newMonth);
+    setGlobalSelectedMonth(newMonth);
+  };
 
   const summary = data?.currentPeriodSummary;
   const todayData = data?.today;
@@ -317,6 +345,45 @@ export default function DashboardPage() {
               <span>📈</span>
               <span>Dashboard Harian</span>
             </Link>
+          </div>
+
+          {/* Global Month Selector (Syncs entire app) */}
+          <div className="mt-2.5 bg-white rounded-2xl p-2.5 shadow-sm border border-gray-100 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 pl-1">
+              <span className="text-sm">📅</span>
+              <div>
+                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                  Periode Aktif
+                </div>
+                <div className="text-[11px] font-semibold text-gray-600">
+                  Sinkron ke semua halaman
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={selectedMonth}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                aria-label="Pilih Bulan Periode"
+                className="text-xs font-black text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-1.5 outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {MONTHS_LIST.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              {selectedMonth !== defaultMonth && (
+                <button
+                  type="button"
+                  onClick={() => handleMonthChange(defaultMonth)}
+                  className="text-[10px] font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2 py-1.5 rounded-xl transition"
+                  title="Kembali ke bulan ini"
+                >
+                  Bulan Ini
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

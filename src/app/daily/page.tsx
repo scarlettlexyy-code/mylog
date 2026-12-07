@@ -6,6 +6,13 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatDecimal, formatRupiah } from '@/lib/calculations';
 import { CACHE_KEYS, readClientCache, writeClientCache } from '@/lib/clientCache';
+import {
+  MONTHS_LIST,
+  getCurrentMonthWita,
+  getGlobalSelectedMonth,
+  getTargetDateForMonth,
+  setGlobalSelectedMonth,
+} from '@/lib/selectedMonth';
 
 interface DailyEntry {
   date: string;
@@ -20,26 +27,6 @@ interface DailyEntry {
   opexAmount: number;
   energySubtotal: number;
   grandTotal: number;
-}
-
-const monthsList = [
-  { value: '2026-09', label: 'September 2026' },
-  { value: '2026-10', label: 'Oktober 2026' },
-  { value: '2026-11', label: 'November 2026' },
-  { value: '2026-12', label: 'Desember 2026' },
-  { value: '2027-01', label: 'Januari 2027' },
-  { value: '2027-02', label: 'Februari 2027' },
-  { value: '2027-03', label: 'Maret 2027' },
-];
-
-function getCurrentMonthWita() {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' })
-      .format(new Date())
-      .substring(0, 7);
-  } catch {
-    return new Date().toISOString().substring(0, 7);
-  }
 }
 
 function formatShortDate(dateStr: string) {
@@ -529,6 +516,12 @@ export default function DailyDashboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
+  // Sync with globally selected month on mount
+  useLayoutEffect(() => {
+    const globalMonth = getGlobalSelectedMonth();
+    setSelectedMonth(globalMonth);
+  }, []);
+
   const cacheKey = `${CACHE_KEYS.DAILY_PREFIX}${selectedMonth}`;
 
   useLayoutEffect(() => {
@@ -545,7 +538,7 @@ export default function DailyDashboardPage() {
     if (!hasCache) setLoading(true);
     setIsSyncing(true);
 
-    fetch(`/api/dashboard?date=${selectedMonth}-28`)
+    fetch(`/api/dashboard?date=${getTargetDateForMonth(selectedMonth)}`)
       .then((r) => r.json())
       .then((j) => {
         if (!active) return;
@@ -624,11 +617,12 @@ export default function DailyDashboardPage() {
             value={selectedMonth}
             onChange={(e) => {
               setSelectedMonth(e.target.value);
+              setGlobalSelectedMonth(e.target.value);
               setSelectedDate(null);
             }}
             className="text-xs font-bold text-gray-900 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500"
           >
-            {monthsList.map((m) => (
+            {MONTHS_LIST.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
               </option>

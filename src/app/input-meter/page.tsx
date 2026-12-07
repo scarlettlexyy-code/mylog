@@ -5,6 +5,7 @@ import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatThousands, parseThousands } from '@/lib/calculations';
 import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
+import { getDefaultDateForMonth, getGlobalSelectedMonth, getTodayWita } from '@/lib/selectedMonth';
 
 // Base rates per unit
 const RATES = {
@@ -15,8 +16,16 @@ const RATES = {
 };
 
 export default function InputMeterPage() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayWita();
   const [date, setDate] = useState(today);
+
+  // Sync date to globally selected month on mount
+  useLayoutEffect(() => {
+    const globalMonth = getGlobalSelectedMonth();
+    if (!date.startsWith(globalMonth)) {
+      setDate(getDefaultDateForMonth(globalMonth));
+    }
+  }, []);
 
   // Form values
   const [electricity, setElectricity] = useState('');

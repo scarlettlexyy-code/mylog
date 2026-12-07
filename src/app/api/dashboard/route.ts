@@ -220,8 +220,9 @@ export async function GET(req: NextRequest) {
       };
     };
 
-    const recentDailyExpenses = allDates.slice(-14).reverse().map(buildDailyEntry);
-    const monthDailySeries = allDates.filter((d) => d.startsWith(month)).map(buildDailyEntry);
+    const monthDates = allDates.filter((d) => d.startsWith(month));
+    const recentDailyExpenses = monthDates.slice(-14).reverse().map(buildDailyEntry);
+    const monthDailySeries = monthDates.map(buildDailyEntry);
 
     return NextResponse.json({
       targetDate,
