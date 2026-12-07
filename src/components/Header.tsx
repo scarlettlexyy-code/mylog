@@ -30,10 +30,14 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-md mx-auto px-4 py-3">
         {/* Top bar */}
         <div className="flex items-center justify-between mb-1">
-          <Link href="/" className="flex items-center gap-2">
-            {/* Logo mark */}
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
-              <span className="text-white font-black text-sm">M</span>
+          <Link href="/" className="flex items-center gap-2.5">
+            {/* Logo mark — Gold Emblem on App Navy Background */}
+            <div className="w-9 h-9 bg-[#0b1c30] rounded-xl flex items-center justify-center shadow-sm border border-amber-500/30 p-1 overflow-hidden">
+              <img
+                src="/logo-gold.png"
+                alt="MYlog Agranusa Signature Villa"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="font-black text-gray-900 text-sm leading-tight">MYlog</div>

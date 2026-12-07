@@ -5,11 +5,12 @@
  * - Direct bypass for /api/* routes
  */
 
-const CACHE_NAME = 'mylog-shell-v1.3.0';
+const CACHE_NAME = 'mylog-shell-v1.4.0';
 
 const STATIC_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
+  '/logo-gold.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];

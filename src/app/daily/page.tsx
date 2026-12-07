@@ -51,9 +51,14 @@ function formatShortDate(dateStr: string) {
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 }
 
+function getDayNumber(dateStr: string) {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  return parts.length === 3 ? String(parseInt(parts[2], 10)) : dateStr;
+}
+
 /**
  * Compute simple linear regression y = slope * x + intercept
- * for rendering an analytical trendline over daily points.
  */
 function computeLinearTrend(values: number[]) {
   const n = values.length;
@@ -86,11 +91,14 @@ function computeLinearTrend(values: number[]) {
 }
 
 interface TrendlineCardProps {
+  id: string;
   title: string;
+  categoryName: string;
   subtitle: string;
   unit: string;
   isCurrency?: boolean;
   strokeColor: string;
+  brightTipColor: string;
   fillColor: string;
   badgeBg: string;
   data: { date: string; value: number; cost?: number }[];
@@ -99,11 +107,14 @@ interface TrendlineCardProps {
 }
 
 const TrendlineCard: React.FC<TrendlineCardProps> = ({
+  id,
   title,
+  categoryName,
   subtitle,
   unit,
   isCurrency = false,
   strokeColor,
+  brightTipColor,
   fillColor,
   badgeBg,
   data,
@@ -112,11 +123,39 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
 }) => {
   const values = data.map((d) => d.value);
   const total = values.reduce((a, b) => a + b, 0);
-  const avg = values.length > 0 ? total / values.length : 0;
+  const nonZeroValues = values.filter((v) => v > 0);
+  const avg = nonZeroValues.length > 0 ? total / nonZeroValues.length : 0;
   const maxVal = values.length > 0 ? Math.max(...values) : 0;
   const minVal = values.length > 0 ? Math.min(...values) : 0;
 
   const trend = useMemo(() => computeLinearTrend(values), [values]);
+
+  // Identify highest peak date and top spike dates (up to top 3)
+  const { peakPoint, topSpikePoints } = useMemo(() => {
+    const valid = data.filter((d) => d.value > 0);
+    if (valid.length === 0) {
+      return {
+        peakPoint: null as (typeof data)[0] | null,
+        topSpikePoints: [] as typeof data,
+      };
+    }
+
+    const sortedDesc = [...valid].sort((a, b) => b.value - a.value);
+    const peak = sortedDesc[0];
+
+    // Pick top 3 highest days (or those >= 110% of avg, capped at 3) sorted chronologically
+    const threshold = avg * 1.1;
+    let spikes = sortedDesc.filter((d, idx) => idx === 0 || d.value >= threshold).slice(0, 3);
+    if (spikes.length === 1 && sortedDesc.length > 1) {
+      spikes = sortedDesc.slice(0, Math.min(3, sortedDesc.length));
+    }
+    spikes.sort((a, b) => a.date.localeCompare(b.date));
+
+    return {
+      peakPoint: peak,
+      topSpikePoints: spikes,
+    };
+  }, [data, avg]);
 
   const activePoint = useMemo(() => {
     if (!data.length) return null;
@@ -124,14 +163,14 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
       const found = data.find((d) => d.date === selectedDate);
       if (found) return found;
     }
-    return data[data.length - 1];
-  }, [data, selectedDate]);
+    return peakPoint || data[data.length - 1];
+  }, [data, selectedDate, peakPoint]);
 
   // SVG coordinate system
   const width = 340;
-  const height = 128;
-  const padX = 14;
-  const padY = 16;
+  const height = 136;
+  const padX = 12;
+  const padY = 18;
   const chartW = width - padX * 2;
   const chartH = height - padY * 2;
 
@@ -146,6 +185,8 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
   const points = data.map((d, i) => ({
     x: getX(i),
     y: getY(d.value),
+    isSpike: d.value > 0 && (d.value >= avg * 1.15 || d.date === peakPoint?.date),
+    isPeak: peakPoint?.date === d.date && d.value > 0,
     ...d,
   }));
 
@@ -170,66 +211,114 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
 
   const trendBadgeStyle =
     trend.direction === 'Naik'
-      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
       : trend.direction === 'Turun'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : 'bg-gray-100 text-gray-600 border-gray-200';
+      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+      : 'bg-white/10 text-slate-300 border-white/15';
+
+  // Build X-axis labels: include start, peak (in RED), and end without overlap
+  const xAxisItems = useMemo(() => {
+    if (points.length === 0) return [];
+    const indices = new Set<number>([0, points.length - 1]);
+    const peakIdx = points.findIndex((p) => p.isPeak);
+    if (peakIdx >= 0) indices.add(peakIdx);
+    if (points.length > 4 && peakIdx < 0) {
+      indices.add(Math.floor(points.length / 2));
+    }
+    return Array.from(indices)
+      .sort((a, b) => a - b)
+      .map((idx) => points[idx]);
+  }, [points]);
+
+  // Remark text
+  const remarkText = useMemo(() => {
+    if (!peakPoint || topSpikePoints.length === 0) {
+      return `Belum ada data lonjakan pemakaian ${categoryName} pada periode ini.`;
+    }
+    const dateNums = topSpikePoints.map((p) => getDayNumber(p.date)).join(', ');
+    return `Kenaikan ${categoryName} tertinggi ada di tanggal ${dateNums}`;
+  }, [peakPoint, topSpikePoints, categoryName]);
+
+  const peakPointCoord = points.find((p) => p.isPeak);
+  const lastPoint = points[points.length - 1];
+  const hasEndSpike =
+    lastPoint && lastPoint.value > 0 && (lastPoint.isSpike || lastPoint.isPeak);
 
   return (
-    <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+    <div className="bg-white/[0.07] backdrop-blur-md rounded-2xl p-4 shadow-lg border border-white/10 text-white">
       {/* Header */}
       <div className="flex items-start justify-between gap-2 mb-3">
         <div>
           <div className="flex items-center gap-2">
             <span className={`w-2.5 h-2.5 rounded-full ${badgeBg}`} />
-            <h3 className="text-sm font-black text-gray-900">{title}</h3>
+            <h3 className="text-sm font-black text-white">{title}</h3>
           </div>
-          <p className="text-[11px] text-gray-400 font-semibold mt-0.5">{subtitle}</p>
+          <p className="text-[11px] text-slate-300/80 font-medium mt-0.5">{subtitle}</p>
         </div>
         <span
-          className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${trendBadgeStyle}`}
+          className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shrink-0 ${trendBadgeStyle}`}
         >
-          Tren {trend.direction === 'Naik' ? '↗ Naik' : trend.direction === 'Turun' ? '↘ Turun' : '→ Stabil'}
+          {trend.direction === 'Naik'
+            ? '↗ Tren Naik'
+            : trend.direction === 'Turun'
+            ? '↘ Tren Turun'
+            : '→ Stabil'}
         </span>
       </div>
 
-      {/* Active Point Callout */}
+      {/* Active Point / Peak Callout */}
       {activePoint ? (
-        <div className="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 mb-2.5 border border-slate-100">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="flex items-center justify-between bg-slate-950/60 rounded-xl px-3 py-2 mb-2.5 border border-white/10">
+          <div className="flex items-center gap-2">
+            <span
+              className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                peakPoint?.date === activePoint.date && activePoint.value > 0
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-white/10 text-slate-200'
+              }`}
+            >
               {formatShortDate(activePoint.date)}
+              {peakPoint?.date === activePoint.date && activePoint.value > 0 ? ' • TERTINGGI' : ''}
             </span>
-            <div className="text-sm font-black text-gray-900">
-              {formatVal(activePoint.value)}
-            </div>
+            <div className="text-sm font-black text-white">{formatVal(activePoint.value)}</div>
           </div>
           {!isCurrency && activePoint.cost != null && (
             <div className="text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Biaya
-              </span>
-              <div className="text-xs font-black text-blue-700">
+              <div className="text-xs font-black text-amber-300">
                 {formatRupiah(activePoint.cost)}
               </div>
             </div>
           )}
         </div>
       ) : (
-        <div className="text-xs text-gray-400 py-6 text-center">
+        <div className="text-xs text-slate-400 py-6 text-center">
           Belum ada data harian pada periode ini.
         </div>
       )}
 
-      {/* SVG Trendline Chart */}
+      {/* SVG Trendline Chart (NO DOTS/CIRCLES — pure crisp line + bright tip on spikes) */}
       {points.length > 0 && (
-        <div className="w-full overflow-hidden">
+        <div className="w-full bg-slate-950/50 rounded-xl p-2 border border-white/5">
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-32 select-none"
+            className="w-full h-36 select-none overflow-visible"
             role="img"
             aria-label={`Trendline ${title}`}
           >
+            <defs>
+              <linearGradient id={`area-${id}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.32" />
+                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
+              </linearGradient>
+              <filter id={`glow-${id}`} x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
             {/* Subtle horizontal grid lines */}
             {[0.25, 0.5, 0.75, 1].map((ratio) => {
               const gy = padY + chartH * (1 - ratio);
@@ -240,14 +329,14 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                   y1={gy}
                   x2={width - padX}
                   y2={gy}
-                  stroke="#f1f5f9"
+                  stroke="rgba(255,255,255,0.06)"
                   strokeWidth="1"
                 />
               );
             })}
 
             {/* Area fill */}
-            <path d={areaPath} fill={fillColor} />
+            <path d={areaPath} fill={`url(#area-${id})`} />
 
             {/* Linear Regression Trendline (dashed) */}
             {points.length >= 2 && (
@@ -256,14 +345,39 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                 y1={trendY1}
                 x2={trendX2}
                 y2={trendY2}
-                stroke="#64748b"
-                strokeWidth="1.5"
+                stroke="rgba(203, 213, 225, 0.45)"
+                strokeWidth="1.25"
                 strokeDasharray="4 4"
-                opacity="0.7"
               />
             )}
 
-            {/* Main Daily Polyline */}
+            {/* Red Vertical Marker at Highest Peak Date */}
+            {peakPointCoord && (
+              <line
+                x1={peakPointCoord.x}
+                y1={padY - 4}
+                x2={peakPointCoord.x}
+                y2={padY + chartH}
+                stroke="#f43f5e"
+                strokeWidth="1.25"
+                strokeDasharray="3 3"
+                opacity="0.85"
+              />
+            )}
+
+            {/* Selected Date Hairline */}
+            {activePoint && (
+              <line
+                x1={getX(points.findIndex((p) => p.date === activePoint.date))}
+                y1={padY}
+                x2={getX(points.findIndex((p) => p.date === activePoint.date))}
+                y2={padY + chartH}
+                stroke="rgba(255,255,255,0.28)"
+                strokeWidth="1"
+              />
+            )}
+
+            {/* Main Daily Polyline (NO DOTS) */}
             {points.length >= 2 && (
               <path
                 d={linePath}
@@ -275,63 +389,130 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
               />
             )}
 
-            {/* Interactive Data Points */}
+            {/* Bright Glowing Tip on Spike Segments & Line End (NO CIRCLES) */}
+            {points.length >= 2 &&
+              points.map((p, idx) => {
+                if (idx === 0) return null;
+                const prev = points[idx - 1];
+                // Highlight rising/peak tip segments when there's a usage surge
+                if (p.isSpike && p.value > prev.value) {
+                  // Draw bright highlight on the upper 45% tip of the rising spike segment
+                  const tipStartX = prev.x + (p.x - prev.x) * 0.55;
+                  const tipStartY = prev.y + (p.y - prev.y) * 0.55;
+                  return (
+                    <line
+                      key={`spike-tip-${p.date}`}
+                      x1={tipStartX}
+                      y1={tipStartY}
+                      x2={p.x}
+                      y2={p.y}
+                      stroke={brightTipColor}
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      filter={`url(#glow-${id})`}
+                    />
+                  );
+                }
+                return null;
+              })}
+
+            {/* If the very end of the line is a surge, brighten the final tip */}
+            {hasEndSpike && points.length >= 2 && (
+              <line
+                x1={points[points.length - 2].x + (lastPoint.x - points[points.length - 2].x) * 0.5}
+                y1={points[points.length - 2].y + (lastPoint.y - points[points.length - 2].y) * 0.5}
+                x2={lastPoint.x}
+                y2={lastPoint.y}
+                stroke="#ffffff"
+                strokeWidth="3"
+                strokeLinecap="round"
+                filter={`url(#glow-${id})`}
+              />
+            )}
+
+            {/* Invisible Tap/Click Columns for Date Inspection (No visible dots) */}
             {points.map((p) => {
-              const isSelected = activePoint?.date === p.date;
+              const sliceW = points.length > 1 ? chartW / (points.length - 1) : chartW;
               return (
-                <g
-                  key={p.date}
-                  onClick={() => onSelectDate(p.date)}
+                <rect
+                  key={`hit-${p.date}`}
+                  x={p.x - sliceW / 2}
+                  y={0}
+                  width={Math.max(sliceW, 12)}
+                  height={height}
+                  fill="transparent"
                   className="cursor-pointer"
-                >
-                  <circle cx={p.x} cy={p.y} r="10" fill="transparent" />
-                  <circle
-                    cx={p.x}
-                    cy={p.y}
-                    r={isSelected ? 4.5 : 2.8}
-                    fill={isSelected ? '#ffffff' : strokeColor}
-                    stroke={strokeColor}
-                    strokeWidth={isSelected ? 2.5 : 1.5}
-                  />
-                </g>
+                  onClick={() => onSelectDate(p.date)}
+                />
               );
             })}
           </svg>
 
-          {/* X-axis start / mid / end labels */}
-          <div className="flex items-center justify-between text-[10px] font-semibold text-gray-400 px-1 mt-0.5">
-            <span>{formatShortDate(points[0].date)}</span>
-            {points.length > 2 && (
-              <span>{formatShortDate(points[Math.floor(points.length / 2)].date)}</span>
-            )}
-            <span>{formatShortDate(points[points.length - 1].date)}</span>
+          {/* X-axis Date Strip with Highest Usage Date in RED */}
+          <div className="flex items-center justify-between text-[10px] font-semibold px-1 mt-1.5 gap-1">
+            {xAxisItems.map((pt) => {
+              const isPeak = pt.isPeak;
+              return (
+                <button
+                  key={`xlabel-${pt.date}`}
+                  type="button"
+                  onClick={() => onSelectDate(pt.date)}
+                  className={`px-1.5 py-0.5 rounded transition ${
+                    isPeak
+                      ? 'bg-rose-600 text-white font-black shadow-sm shadow-rose-900/50'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {formatShortDate(pt.date)}
+                  {isPeak ? ' ★' : ''}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* Footer Metrics */}
       {points.length > 0 && (
-        <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-gray-50 text-center">
+        <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-white/10 text-center">
           <div>
-            <div className="text-[10px] font-semibold text-gray-400">Rata-rata/Hari</div>
-            <div className="text-[11px] font-black text-gray-800 mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-slate-400">Rata-rata/Hari</div>
+            <div className="text-[11px] font-black text-white mt-0.5 truncate">
               {isCurrency ? formatRupiah(avg) : `${formatDecimal(avg)} ${unit}`}
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-semibold text-gray-400">Tertinggi</div>
-            <div className="text-[11px] font-black text-gray-800 mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-rose-300">Tertinggi</div>
+            <div className="text-[11px] font-black text-rose-400 mt-0.5 truncate">
               {isCurrency ? formatRupiah(maxVal) : `${formatDecimal(maxVal)} ${unit}`}
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-semibold text-gray-400">Total Periode</div>
-            <div className="text-[11px] font-black text-blue-700 mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-slate-400">Total Periode</div>
+            <div className="text-[11px] font-black text-amber-300 mt-0.5 truncate">
               {isCurrency ? formatRupiah(total) : `${formatDecimal(total)} ${unit}`}
             </div>
           </div>
         </div>
       )}
+
+      {/* REMARK SECTION directly below each daily dashboard card */}
+      <div className="mt-3 rounded-xl bg-rose-950/40 border border-rose-500/30 px-3 py-2.5 flex items-start gap-2">
+        <span className="text-rose-400 text-xs font-black mt-0.5 shrink-0">📌</span>
+        <div className="text-[11px] leading-relaxed text-slate-200">
+          <span className="font-black text-rose-300 uppercase tracking-wide mr-1">Remark:</span>
+          <span>{remarkText}</span>
+          {peakPoint && (
+            <span className="block text-[10px] text-rose-300/90 font-semibold mt-0.5">
+              Puncak tertinggi:{' '}
+              <span className="inline-block bg-rose-600 text-white font-black px-1.5 py-0.2 rounded">
+                Tgl {getDayNumber(peakPoint.date)} ({formatShortDate(peakPoint.date)})
+              </span>{' '}
+              — {formatVal(peakPoint.value)}
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
@@ -399,10 +580,18 @@ export default function DailyDashboardPage() {
 
   const periodStats = useMemo(() => {
     if (series.length === 0) {
-      return { days: 0, avgDailyCost: 0, peakDay: null as DailyEntry | null, latestDay: null as DailyEntry | null };
+      return {
+        days: 0,
+        avgDailyCost: 0,
+        peakDay: null as DailyEntry | null,
+        latestDay: null as DailyEntry | null,
+      };
     }
     const totalCost = series.reduce((s, d) => s + (d.grandTotal || 0), 0);
-    const peakDay = series.reduce((best, cur) => (cur.grandTotal > best.grandTotal ? cur : best), series[0]);
+    const peakDay = series.reduce(
+      (best, cur) => (cur.grandTotal > best.grandTotal ? cur : best),
+      series[0]
+    );
     return {
       days: series.length,
       avgDailyCost: totalCost / series.length,
@@ -412,41 +601,48 @@ export default function DailyDashboardPage() {
   }, [series]);
 
   return (
-    <div className="bg-gray-50 min-h-screen pb-28">
+    <div className="min-h-screen pb-28 bg-gradient-to-b from-[#0b1c30] via-[#101e36] to-[#08101e] relative overflow-x-hidden">
+      {/* Decorative Ambient Glow Background */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl" />
+        <div className="absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="absolute bottom-10 left-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
+      </div>
+
       <Header
         badge="Dashboard Harian"
-        badgeColor="bg-indigo-100 text-indigo-700"
+        badgeColor="bg-amber-100 text-amber-800"
         title="Tren Pemakaian Harian"
-        subtitle="Monitoring grafik trendline listrik, air, gas, solar & operasional per hari."
+        subtitle="Grafik trendline konsumsi & biaya harian — tanggal tertinggi ditandai merah."
         rightElement={
           <Link
             href="/"
-            className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1.5 rounded-xl border border-blue-100 hover:bg-blue-100 transition shrink-0"
+            className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1.5 rounded-xl border border-blue-100 hover:bg-blue-100 transition shrink-0"
           >
             ← Bulanan
           </Link>
         }
       />
 
-      <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+      <main className="max-w-md mx-auto px-4 pt-4 space-y-4 relative z-10">
         {/* Controls: Month Selector + Range Switcher */}
-        <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex items-center justify-between gap-2">
+        <div className="bg-white/[0.07] backdrop-blur-md rounded-2xl p-3 shadow-lg border border-white/10 flex items-center justify-between gap-2">
           <select
             value={selectedMonth}
             onChange={(e) => {
               setSelectedMonth(e.target.value);
               setSelectedDate(null);
             }}
-            className="text-xs font-bold text-gray-900 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+            className="text-xs font-bold text-white bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-400"
           >
             {monthsList.map((m) => (
-              <option key={m.value} value={m.value}>
+              <option key={m.value} value={m.value} className="bg-slate-900 text-white">
                 {m.label}
               </option>
             ))}
           </select>
 
-          <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
+          <div className="flex items-center gap-1 bg-slate-950/60 p-1 rounded-xl border border-white/10">
             {(
               [
                 { id: '7d', label: '7H' },
@@ -460,8 +656,8 @@ export default function DailyDashboardPage() {
                 onClick={() => setRange(r.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
                   range === r.id
-                    ? 'bg-white text-blue-700 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-800'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 {r.label}
@@ -470,41 +666,41 @@ export default function DailyDashboardPage() {
           </div>
         </div>
 
-        {/* Hero Summary Card (Daily Averages & Peak) */}
-        <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 rounded-2xl p-4 text-white shadow-xl border border-indigo-500/20">
+        {/* Hero Summary Card */}
+        <div className="bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-indigo-950/90 backdrop-blur-md rounded-2xl p-4 text-white shadow-xl border border-amber-400/25">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
               Rata-rata Beban Harian ({periodStats.days} Hari)
             </span>
             {isSyncing && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-200 bg-white/10 px-2 py-0.5 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-200 bg-white/10 px-2 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
                 Sync...
               </span>
             )}
           </div>
 
-          <div className="text-2xl font-black tracking-tight">
+          <div className="text-2xl font-black tracking-tight text-white">
             {formatRupiah(periodStats.avgDailyCost)}
-            <span className="text-xs font-semibold text-indigo-300 ml-1">/ hari</span>
+            <span className="text-xs font-semibold text-slate-300 ml-1">/ hari</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 mt-3 pt-3 border-t border-white/10 text-xs">
-            <div className="bg-white/5 rounded-xl p-2.5">
-              <div className="text-[10px] text-indigo-200 font-semibold">Puncak Tertinggi</div>
-              <div className="font-black text-amber-300 mt-0.5">
+            <div className="bg-rose-500/15 border border-rose-500/30 rounded-xl p-2.5">
+              <div className="text-[10px] text-rose-200 font-semibold">Puncak Tertinggi</div>
+              <div className="font-black text-rose-300 mt-0.5">
                 {periodStats.peakDay ? formatRupiah(periodStats.peakDay.grandTotal) : '—'}
               </div>
-              <div className="text-[10px] text-indigo-300 mt-0.5">
-                {periodStats.peakDay ? formatShortDate(periodStats.peakDay.date) : ''}
+              <div className="text-[10px] font-black text-white bg-rose-600 inline-block px-1.5 py-0.5 rounded mt-1">
+                {periodStats.peakDay ? formatShortDate(periodStats.peakDay.date) : '—'}
               </div>
             </div>
-            <div className="bg-white/5 rounded-xl p-2.5">
-              <div className="text-[10px] text-indigo-200 font-semibold">Catatan Terakhir</div>
+            <div className="bg-white/5 border border-white/10 rounded-xl p-2.5">
+              <div className="text-[10px] text-slate-300 font-semibold">Catatan Terakhir</div>
               <div className="font-black text-emerald-300 mt-0.5">
                 {periodStats.latestDay ? formatRupiah(periodStats.latestDay.grandTotal) : '—'}
               </div>
-              <div className="text-[10px] text-indigo-300 mt-0.5">
+              <div className="text-[10px] text-slate-300 mt-1">
                 {periodStats.latestDay ? formatShortDate(periodStats.latestDay.date) : ''}
               </div>
             </div>
@@ -529,8 +725,8 @@ export default function DailyDashboardPage() {
               onClick={() => setCategoryFilter(cat.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
                 categoryFilter === cat.id
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                  ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
+                  : 'bg-white/[0.07] text-slate-200 border-white/10 hover:bg-white/15'
               }`}
             >
               {cat.label}
@@ -539,22 +735,25 @@ export default function DailyDashboardPage() {
         </div>
 
         {loading && series.length === 0 ? (
-          <div className="bg-white rounded-2xl p-8 text-center border border-gray-100 shadow-sm">
-            <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-xs font-semibold text-gray-500">Memuat grafik trendline harian...</p>
+          <div className="bg-white/[0.07] rounded-2xl p-8 text-center border border-white/10">
+            <div className="w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            <p className="text-xs font-semibold text-slate-300">Memuat grafik trendline harian...</p>
           </div>
         ) : (
           <div className="space-y-4">
             {/* 1. Total Biaya Harian */}
             {categoryFilter === 'all' && (
               <TrendlineCard
+                id="total"
                 title="Total Beban Harian (Gabungan)"
+                categoryName="beban harian"
                 subtitle="Akumulasi biaya listrik, air, gas, fuel & operasional per hari"
                 unit="Rp"
                 isCurrency={true}
-                strokeColor="#1d4ed8"
-                fillColor="rgba(29, 78, 216, 0.08)"
-                badgeBg="bg-blue-600"
+                strokeColor="#60a5fa"
+                brightTipColor="#fef08a"
+                fillColor="#3b82f6"
+                badgeBg="bg-blue-400"
                 data={series.map((d) => ({ date: d.date, value: d.grandTotal }))}
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
@@ -564,12 +763,15 @@ export default function DailyDashboardPage() {
             {/* 2. Listrik */}
             {(categoryFilter === 'all' || categoryFilter === 'electricity') && (
               <TrendlineCard
+                id="elec"
                 title="Konsumsi Listrik Harian"
+                categoryName="listrik"
                 subtitle="Pemakaian kWh per hari & garis tren linear (dashed)"
                 unit="kWh"
-                strokeColor="#d97706"
-                fillColor="rgba(217, 119, 6, 0.10)"
-                badgeBg="bg-amber-500"
+                strokeColor="#f59e0b"
+                brightTipColor="#fef9c3"
+                fillColor="#f59e0b"
+                badgeBg="bg-amber-400"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.electricityConsumption,
@@ -583,12 +785,15 @@ export default function DailyDashboardPage() {
             {/* 3. Air */}
             {(categoryFilter === 'all' || categoryFilter === 'water') && (
               <TrendlineCard
+                id="water"
                 title="Konsumsi Air Harian"
+                categoryName="air"
                 subtitle="Pemakaian m³ per hari & garis tren linear (dashed)"
                 unit="m³"
-                strokeColor="#0284c7"
-                fillColor="rgba(2, 132, 199, 0.10)"
-                badgeBg="bg-sky-500"
+                strokeColor="#38bdf8"
+                brightTipColor="#e0f2fe"
+                fillColor="#0ea5e9"
+                badgeBg="bg-sky-400"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.waterConsumption,
@@ -602,12 +807,15 @@ export default function DailyDashboardPage() {
             {/* 4. Gas */}
             {(categoryFilter === 'all' || categoryFilter === 'gas') && (
               <TrendlineCard
+                id="gas"
                 title="Konsumsi Gas Harian"
+                categoryName="gas"
                 subtitle="Pemakaian m³ per hari & garis tren linear (dashed)"
                 unit="m³"
-                strokeColor="#4f46e5"
-                fillColor="rgba(79, 70, 229, 0.10)"
-                badgeBg="bg-indigo-500"
+                strokeColor="#818cf8"
+                brightTipColor="#e0e7ff"
+                fillColor="#6366f1"
+                badgeBg="bg-indigo-400"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.gasConsumption,
@@ -621,12 +829,15 @@ export default function DailyDashboardPage() {
             {/* 5. Fuel / Solar */}
             {(categoryFilter === 'all' || categoryFilter === 'fuel') && (
               <TrendlineCard
+                id="fuel"
                 title="Konsumsi Fuel / Solar Harian"
+                categoryName="solar genset"
                 subtitle="Pemakaian solar genset (Liter/hari)"
                 unit="Liter"
-                strokeColor="#ea580c"
-                fillColor="rgba(234, 88, 12, 0.10)"
-                badgeBg="bg-orange-500"
+                strokeColor="#fb923c"
+                brightTipColor="#ffedd5"
+                fillColor="#f97316"
+                badgeBg="bg-orange-400"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.fuelLiters,
@@ -640,13 +851,16 @@ export default function DailyDashboardPage() {
             {/* 6. Operasional / Kasir */}
             {(categoryFilter === 'all' || categoryFilter === 'opex') && (
               <TrendlineCard
+                id="opex"
                 title="Beban Operasional Harian (Kasir)"
+                categoryName="operasional kasir"
                 subtitle="Pengeluaran kasir operasional harian (Rp)"
                 unit="Rp"
                 isCurrency={true}
-                strokeColor="#059669"
-                fillColor="rgba(5, 150, 105, 0.10)"
-                badgeBg="bg-emerald-500"
+                strokeColor="#34d399"
+                brightTipColor="#d1fae5"
+                fillColor="#10b981"
+                badgeBg="bg-emerald-400"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.opexAmount,
