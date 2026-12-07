@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useMemo } from 'react';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatDecimal, formatRupiah } from '@/lib/calculations';
+import { CACHE_KEYS, readClientCache, writeClientCache } from '@/lib/clientCache';
 
 const monthsList = [
   { value: '2026-01', label: 'Januari 2026' },
@@ -135,9 +136,27 @@ export default function LaporanPage() {
   // Quarter info
   const qInfo = useMemo(() => quarters.find((q) => q.value === selectedQuarter), [quarters, selectedQuarter]);
 
+  const laporanCacheKey = useMemo(() => {
+    const subKey = reportType === 'monthly' ? selectedMonth : selectedQuarter;
+    return `${CACHE_KEYS.LAPORAN_PREFIX}${reportType}_${subKey}`;
+  }, [reportType, selectedMonth, selectedQuarter]);
+
+  // Pre-paint synchronous cache restoration (< 2ms)
+  useLayoutEffect(() => {
+    const cached = readClientCache<{ currentData: any; prevData: any }>(laporanCacheKey);
+    if (cached) {
+      setCurrentData(cached.currentData ?? null);
+      setPrevData(cached.prevData ?? null);
+      setLoading(false);
+    }
+  }, [laporanCacheKey]);
+
   // Fetch report data
   useEffect(() => {
-    setLoading(true);
+    const hasCache = !!readClientCache(laporanCacheKey);
+    if (!hasCache) {
+      setLoading(true);
+    }
 
     if (reportType === 'monthly') {
       // Fetch selected month (target last day e.g. 28) and previous month
@@ -148,6 +167,7 @@ export default function LaporanPage() {
         setCurrentData(cur);
         setPrevData(prev);
         setLoading(false);
+        writeClientCache(laporanCacheKey, { currentData: cur, prevData: prev });
       });
     } else {
       // Quarterly
@@ -158,10 +178,11 @@ export default function LaporanPage() {
           setCurrentData(j);
           setPrevData(null);
           setLoading(false);
+          writeClientCache(laporanCacheKey, { currentData: j, prevData: null });
         })
         .catch(() => setLoading(false));
     }
-  }, [reportType, selectedMonth, prevMonth, qInfo]);
+  }, [reportType, selectedMonth, prevMonth, qInfo, laporanCacheKey]);
 
   // Current Summary
   const curSummary = currentData?.currentPeriodSummary;

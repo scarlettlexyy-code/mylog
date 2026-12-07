@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatDecimal } from '@/lib/calculations';
+import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
 
 const filterTabs = ['All', 'Meter', 'Fuel', 'Expense', 'Budget', 'System'];
 
@@ -125,19 +126,17 @@ function formatDateDisplay(dStr: string) {
 }
 
 export default function AuditPage() {
-  const [logs, setLogs] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('mylog_audit_cache');
-        return cached ? JSON.parse(cached) : [];
-      } catch {
-        return [];
-      }
-    }
-    return [];
-  });
-  const [loading, setLoading] = useState(logs.length === 0);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useLayoutEffect(() => {
+    const cached = readClientCache<any[]>(CACHE_KEYS.AUDIT);
+    if (cached) {
+      setLogs(cached);
+      setLoading(false);
+    }
+  }, []);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState('All');
   const [search, setSearch] = useState('');
@@ -162,7 +161,7 @@ export default function AuditPage() {
   const fetchLogs = (forceRefresh = false) => {
     if (forceRefresh) {
       setIsRefreshing(true);
-    } else if (logs.length === 0) {
+    } else if (!readClientCache<any[]>(CACHE_KEYS.AUDIT)) {
       setLoading(true);
     }
 
@@ -172,9 +171,7 @@ export default function AuditPage() {
       .then((j) => {
         const l = Array.isArray(j.logs) ? j.logs : [];
         setLogs(l);
-        try {
-          sessionStorage.setItem('mylog_audit_cache', JSON.stringify(l));
-        } catch {}
+        writeClientCache(CACHE_KEYS.AUDIT, l);
         if (forceRefresh) {
           showToast('✓ Data Jejak Audit Berhasil Diperbarui dari Database!');
         }
@@ -339,6 +336,7 @@ export default function AuditPage() {
       }
 
       setUpdateModalOpen(false);
+      invalidateOperationalCaches();
       showToast('✓ Data berhasil diupdate ke Google Sheets!');
       fetchLogs(true);
     } catch (err) {

@@ -57,10 +57,12 @@ export function getGoogleSheetsClient() {
  * Massively speeds up page transitions (from 4000ms down to < 2ms)
  */
 let appsScriptCache: Record<string, { data: any; expiry: number }> = {};
+let inFlightGets: Record<string, Promise<any> | undefined> = {};
 const CACHE_TTL_MS = 45 * 1000; // 45 seconds
 
 export function clearAppsScriptCache() {
   appsScriptCache = {};
+  inFlightGets = {};
 }
 
 /**
@@ -91,15 +93,46 @@ async function callAppsScript(action: string, payload?: any) {
         return cached.data;
       }
 
-      const res = await fetch(`${scriptUrl}?action=${action}`, {
-        cache: 'no-store',
-        redirect: 'follow',
-      });
-      const data = await res.json();
-      if (data && data.success) {
-        appsScriptCache[action] = { data, expiry: now + CACHE_TTL_MS };
+      // Deduplicate concurrent in-flight GET requests for the same action
+      const existingFlight = inFlightGets[action];
+      if (existingFlight) {
+        return await existingFlight;
       }
-      return data;
+
+      const fetchPromise = (async () => {
+        try {
+          const res = await fetch(`${scriptUrl}?action=${action}`, {
+            cache: 'no-store',
+            redirect: 'follow',
+          });
+          const data = await res.json();
+          if (data && data.success) {
+            const expiry = Date.now() + CACHE_TTL_MS;
+            appsScriptCache[action] = { data, expiry };
+            // Cross-populate sub-caches when getDashboard returns all collections
+            if (action === 'getDashboard') {
+              if (Array.isArray(data.readings)) {
+                appsScriptCache['getReadings'] = {
+                  data: { success: true, readings: data.readings },
+                  expiry,
+                };
+              }
+              if (Array.isArray(data.budgets)) {
+                appsScriptCache['getBudgets'] = {
+                  data: { success: true, budgets: data.budgets },
+                  expiry,
+                };
+              }
+            }
+          }
+          return data;
+        } finally {
+          delete inFlightGets[action];
+        }
+      })();
+
+      inFlightGets[action] = fetchPromise;
+      return await fetchPromise;
     }
   } catch (err) {
     console.error('Error contacting Google Apps Script Web App:', err);
@@ -289,9 +322,12 @@ let memoryMeterCycles: MeterCycleReset[] = [];
 // ============================================================================
 
 export async function getMeterReadings(): Promise<MeterReading[]> {
-  // Option 1: Apps Script Web App
+  // Option 1: Apps Script Web App (use getDashboard so concurrent dashboard/input calls share 1 fetch)
   if (process.env.GOOGLE_APPS_SCRIPT_URL) {
-    const res = await callAppsScript('getReadings');
+    let res = await callAppsScript('getDashboard');
+    if (!res?.success || !Array.isArray(res?.readings)) {
+      res = await callAppsScript('getReadings');
+    }
     if (res?.success && Array.isArray(res.readings)) {
       return res.readings.map((r: any) => ({
         id: r.id || '',
@@ -517,9 +553,9 @@ export async function getTariffs(): Promise<Record<string, TariffRate>> {
 
 export async function getMonthlyBudget(month: string): Promise<MonthlyBudget | null> {
   if (process.env.GOOGLE_APPS_SCRIPT_URL) {
-    let res = await callAppsScript('getBudgets');
+    let res = await callAppsScript('getDashboard');
     if (!res?.success || !Array.isArray(res?.budgets)) {
-      res = await callAppsScript('getDashboard');
+      res = await callAppsScript('getBudgets');
     }
     if (res?.success && Array.isArray(res.budgets)) {
       const found = res.budgets.find((b: any) => String(b.month).trim() === String(month).trim());

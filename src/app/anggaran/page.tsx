@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatThousands, parseThousands } from '@/lib/calculations';
+import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
 
 // Indonesian month labels
 const months = [
@@ -87,6 +88,14 @@ export default function AnggaranPage() {
   // Mode: isEditing false means view/locked mode with "Edit Anggaran" button
   const [isEditing, setIsEditing] = useState(false);
   const [hasSavedBudget, setHasSavedBudget] = useState(false);
+
+  // Pre-paint synchronous cache restoration for dashboard actuals
+  useLayoutEffect(() => {
+    const cachedDash = readClientCache<any>(`${CACHE_KEYS.ANGGARAN_DASH_PREFIX}${month}`);
+    if (cachedDash) {
+      setDashboardData(cachedDash);
+    }
+  }, [month]);
 
   // Fetch budget and dashboard actuals for the selected month
   useEffect(() => {
@@ -189,6 +198,9 @@ export default function AnggaranPage() {
       }
 
       setDashboardData(dData);
+      if (dData) {
+        writeClientCache(`${CACHE_KEYS.ANGGARAN_DASH_PREFIX}${month}`, dData);
+      }
       setLoading(false);
     });
 
@@ -227,6 +239,7 @@ export default function AnggaranPage() {
       try {
         localStorage.setItem(`mylog_user_budget_${month}`, JSON.stringify(payload));
         localStorage.setItem(`mylog_budget_${month}`, JSON.stringify(payload));
+        invalidateOperationalCaches();
       } catch (e) {}
 
       // 2. Send to API and Google Sheets

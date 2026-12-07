@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatRupiah, formatThousands, parseThousands } from '@/lib/calculations';
+import { CACHE_KEYS, invalidateOperationalCaches, readClientCache, writeClientCache } from '@/lib/clientCache';
 
 // Base rates per unit
 const RATES = {
@@ -36,42 +37,42 @@ export default function InputMeterPage() {
   const [status, setStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
+  // Pre-paint synchronous cache restoration for instant load & tab switching
+  useLayoutEffect(() => {
+    const cached = readClientCache<any>(`${CACHE_KEYS.INPUT_PREFIX}${date}`);
+    if (cached) {
+      const { readingData, fuelData, opexData } = cached;
+      if (readingData?.previous) {
+        setPrevReadings({
+          electricity: readingData.previous.electricityMeter,
+          water: readingData.previous.waterMeter,
+          gas: readingData.previous.gasMeter,
+        });
+      }
+      if (readingData?.existing) {
+        setElectricity(readingData.existing.electricityMeter != null ? String(readingData.existing.electricityMeter) : '');
+        setWater(readingData.existing.waterMeter != null ? String(readingData.existing.waterMeter) : '');
+        setGas(readingData.existing.gasMeter != null ? String(readingData.existing.gasMeter) : '');
+      }
+      if (fuelData?.fuels) {
+        const foundFuel = fuelData.fuels.find((f: any) => f.date === date);
+        if (foundFuel) {
+          setSolar(foundFuel.solarLiters != null ? String(foundFuel.solarLiters) : '');
+          setGenset(foundFuel.gensetStatus || 'Running Test Normal');
+        }
+      }
+      if (opexData?.opex) {
+        const foundOpex = opexData.opex.find((o: any) => o.date === date);
+        if (foundOpex && foundOpex.totalAmount != null) {
+          setOpexDisplay(formatThousands(foundOpex.totalAmount));
+        }
+      }
+    }
+  }, [date]);
+
   // Fetch previous readings and any existing data when date changes
   useEffect(() => {
     let active = true;
-
-    // Fast client-side cache restoration for instant tab switching
-    try {
-      const cached = sessionStorage.getItem(`mylog_input_cache_${date}`);
-      if (cached) {
-        const { readingData, fuelData, opexData } = JSON.parse(cached);
-        if (readingData?.previous) {
-          setPrevReadings({
-            electricity: readingData.previous.electricityMeter,
-            water: readingData.previous.waterMeter,
-            gas: readingData.previous.gasMeter,
-          });
-        }
-        if (readingData?.existing) {
-          setElectricity(readingData.existing.electricityMeter != null ? String(readingData.existing.electricityMeter) : '');
-          setWater(readingData.existing.waterMeter != null ? String(readingData.existing.waterMeter) : '');
-          setGas(readingData.existing.gasMeter != null ? String(readingData.existing.gasMeter) : '');
-        }
-        if (fuelData?.fuels) {
-          const foundFuel = fuelData.fuels.find((f: any) => f.date === date);
-          if (foundFuel) {
-            setSolar(foundFuel.solarLiters != null ? String(foundFuel.solarLiters) : '');
-            setGenset(foundFuel.gensetStatus || 'Running Test Normal');
-          }
-        }
-        if (opexData?.opex) {
-          const foundOpex = opexData.opex.find((o: any) => o.date === date);
-          if (foundOpex && foundOpex.totalAmount != null) {
-            setOpexDisplay(formatThousands(foundOpex.totalAmount));
-          }
-        }
-      }
-    } catch (e) {}
 
     Promise.all([
       fetch(`/api/readings?date=${date}`).then((r) => r.json()).catch(() => null),
@@ -80,9 +81,7 @@ export default function InputMeterPage() {
     ]).then(([readingData, fuelData, opexData]) => {
       if (!active) return;
 
-      try {
-        sessionStorage.setItem(`mylog_input_cache_${date}`, JSON.stringify({ readingData, fuelData, opexData }));
-      } catch (e) {}
+      writeClientCache(`${CACHE_KEYS.INPUT_PREFIX}${date}`, { readingData, fuelData, opexData });
 
       // 1. Previous readings
       if (readingData?.previous) {
@@ -291,6 +290,7 @@ export default function InputMeterPage() {
       const allOk = results.every((r) => r.ok);
 
       if (allOk) {
+        invalidateOperationalCaches();
         setStatus('success');
         setMessage('✅ Data berhasil disimpan ke Google Sheets!');
         setTimeout(() => setStatus('idle'), 4000);

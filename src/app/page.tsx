@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { formatDecimal, formatRupiah } from '@/lib/calculations';
+import { CACHE_KEYS, readClientCache, writeClientCache } from '@/lib/clientCache';
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -119,66 +120,58 @@ const CategoryBar = ({
 export default function DashboardPage() {
   const currentMonth = getCurrentMonthWita();
 
-  const [data, setData] = useState<any>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('mylog_dashboard_cache');
-        return cached ? JSON.parse(cached) : null;
-      } catch (e) {
-        return null;
-      }
-    }
-    return null;
-  });
-
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return !sessionStorage.getItem('mylog_dashboard_cache');
-    }
-    return true;
-  });
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   // Local storage authoritative budget (synced from Form Anggaran)
-  const [localBudget, setLocalBudget] = useState<any>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(`mylog_user_budget_${currentMonth}`) || localStorage.getItem(`mylog_budget_${currentMonth}`);
-        return saved ? JSON.parse(saved) : null;
-      } catch (e) {
-        return null;
-      }
-    }
-    return null;
-  });
+  const [localBudget, setLocalBudget] = useState<any>(null);
 
   // Selected date expense popup modal state
   const [selectedExpenseDate, setSelectedExpenseDate] = useState<any>(null);
   const [pickerDate, setPickerDate] = useState(getTodayWita());
   const [pickerLoading, setPickerLoading] = useState(false);
 
+  // Synchronous pre-paint hydration from persistent localStorage (< 2ms, zero flicker, zero hydration mismatch)
+  useLayoutEffect(() => {
+    const cached = readClientCache<any>(CACHE_KEYS.DASHBOARD);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    }
+    const savedBudget =
+      readClientCache<any>(`mylog_user_budget_${currentMonth}`) ||
+      readClientCache<any>(`mylog_budget_${currentMonth}`);
+    if (savedBudget) {
+      setLocalBudget(savedBudget);
+    }
+  }, [currentMonth]);
+
   useEffect(() => {
     const today = getTodayWita();
+    setIsSyncing(true);
     fetch(`/api/dashboard?date=${today}`)
       .then((r) => r.json())
       .then((j) => {
         setData(j);
         setLoading(false);
-        try {
-          sessionStorage.setItem('mylog_dashboard_cache', JSON.stringify(j));
-        } catch (e) {}
+        writeClientCache(CACHE_KEYS.DASHBOARD, j);
       })
       .catch((err) => {
         console.error('Error loading dashboard:', err);
         setLoading(false);
+      })
+      .finally(() => {
+        setIsSyncing(false);
       });
 
-    // Check local storage for user budget
-    try {
-      const saved = localStorage.getItem(`mylog_user_budget_${currentMonth}`) || localStorage.getItem(`mylog_budget_${currentMonth}`);
-      if (saved) {
-        setLocalBudget(JSON.parse(saved));
-      }
-    } catch (e) {}
+    // Re-check local storage for user budget
+    const saved =
+      readClientCache<any>(`mylog_user_budget_${currentMonth}`) ||
+      readClientCache<any>(`mylog_budget_${currentMonth}`);
+    if (saved) {
+      setLocalBudget(saved);
+    }
   }, [currentMonth]);
 
   const summary = data?.currentPeriodSummary;
@@ -282,7 +275,15 @@ export default function DashboardPage() {
         <div className="mb-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] text-gray-500 font-semibold">{getTodayFormatted()}</p>
+              <div className="flex items-center gap-2">
+                <p className="text-[11px] text-gray-500 font-semibold">{getTodayFormatted()}</p>
+                {isSyncing && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                    Sync...
+                  </span>
+                )}
+              </div>
               <h2 className="text-xl font-black text-gray-900 mt-0.5">
                 {getGreeting()}, Supervisor 👋
               </h2>
