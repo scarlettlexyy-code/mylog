@@ -101,6 +101,7 @@ interface TrendlineCardProps {
   brightTipColor: string;
   fillColor: string;
   badgeBg: string;
+  cardBgClass: string;
   data: { date: string; value: number; cost?: number }[];
   selectedDate: string | null;
   onSelectDate: (date: string) => void;
@@ -117,6 +118,7 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
   brightTipColor,
   fillColor,
   badgeBg,
+  cardBgClass,
   data,
   selectedDate,
   onSelectDate,
@@ -211,10 +213,10 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
 
   const trendBadgeStyle =
     trend.direction === 'Naik'
-      ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+      ? 'bg-rose-100/80 text-rose-700 border-rose-200'
       : trend.direction === 'Turun'
-      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
-      : 'bg-white/10 text-slate-300 border-white/15';
+      ? 'bg-emerald-100/80 text-emerald-700 border-emerald-200'
+      : 'bg-white/70 text-gray-600 border-gray-200';
 
   // Build X-axis labels: include start, peak (in RED), and end without overlap
   const xAxisItems = useMemo(() => {
@@ -245,15 +247,15 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
     lastPoint && lastPoint.value > 0 && (lastPoint.isSpike || lastPoint.isPeak);
 
   return (
-    <div className="bg-white/[0.07] backdrop-blur-md rounded-2xl p-4 shadow-lg border border-white/10 text-white">
+    <div className={`${cardBgClass} backdrop-blur-md rounded-2xl p-4 shadow-sm border text-gray-900`}>
       {/* Header */}
       <div className="flex items-start justify-between gap-2 mb-3">
         <div>
           <div className="flex items-center gap-2">
             <span className={`w-2.5 h-2.5 rounded-full ${badgeBg}`} />
-            <h3 className="text-sm font-black text-white">{title}</h3>
+            <h3 className="text-sm font-black text-gray-900">{title}</h3>
           </div>
-          <p className="text-[11px] text-slate-300/80 font-medium mt-0.5">{subtitle}</p>
+          <p className="text-[11px] text-gray-500 font-medium mt-0.5">{subtitle}</p>
         </div>
         <span
           className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shrink-0 ${trendBadgeStyle}`}
@@ -268,37 +270,37 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
 
       {/* Active Point / Peak Callout */}
       {activePoint ? (
-        <div className="flex items-center justify-between bg-slate-950/60 rounded-xl px-3 py-2 mb-2.5 border border-white/10">
+        <div className="flex items-center justify-between bg-white/65 backdrop-blur-sm rounded-xl px-3 py-2 mb-2.5 border border-white/80 shadow-xs">
           <div className="flex items-center gap-2">
             <span
               className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
                 peakPoint?.date === activePoint.date && activePoint.value > 0
                   ? 'bg-rose-600 text-white'
-                  : 'bg-white/10 text-slate-200'
+                  : 'bg-gray-100 text-gray-700'
               }`}
             >
               {formatShortDate(activePoint.date)}
               {peakPoint?.date === activePoint.date && activePoint.value > 0 ? ' • TERTINGGI' : ''}
             </span>
-            <div className="text-sm font-black text-white">{formatVal(activePoint.value)}</div>
+            <div className="text-sm font-black text-gray-900">{formatVal(activePoint.value)}</div>
           </div>
           {!isCurrency && activePoint.cost != null && (
             <div className="text-right">
-              <div className="text-xs font-black text-amber-300">
+              <div className="text-xs font-black text-blue-700">
                 {formatRupiah(activePoint.cost)}
               </div>
             </div>
           )}
         </div>
       ) : (
-        <div className="text-xs text-slate-400 py-6 text-center">
+        <div className="text-xs text-gray-400 py-6 text-center">
           Belum ada data harian pada periode ini.
         </div>
       )}
 
       {/* SVG Trendline Chart (NO DOTS/CIRCLES — pure crisp line + bright tip on spikes) */}
       {points.length > 0 && (
-        <div className="w-full bg-slate-950/50 rounded-xl p-2 border border-white/5">
+        <div className="w-full bg-white/55 backdrop-blur-sm rounded-xl p-2 border border-white/80">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             className="w-full h-36 select-none overflow-visible"
@@ -307,8 +309,8 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
           >
             <defs>
               <linearGradient id={`area-${id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.32" />
-                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
+                <stop offset="0%" stopColor={strokeColor} stopOpacity="0.24" />
+                <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
               </linearGradient>
               <filter id={`glow-${id}`} x="-30%" y="-30%" width="160%" height="160%">
                 <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -329,7 +331,7 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                   y1={gy}
                   x2={width - padX}
                   y2={gy}
-                  stroke="rgba(255,255,255,0.06)"
+                  stroke="rgba(148, 163, 184, 0.25)"
                   strokeWidth="1"
                 />
               );
@@ -345,7 +347,7 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                 y1={trendY1}
                 x2={trendX2}
                 y2={trendY2}
-                stroke="rgba(203, 213, 225, 0.45)"
+                stroke="rgba(100, 116, 139, 0.55)"
                 strokeWidth="1.25"
                 strokeDasharray="4 4"
               />
@@ -358,8 +360,8 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                 y1={padY - 4}
                 x2={peakPointCoord.x}
                 y2={padY + chartH}
-                stroke="#f43f5e"
-                strokeWidth="1.25"
+                stroke="#e11d48"
+                strokeWidth="1.5"
                 strokeDasharray="3 3"
                 opacity="0.85"
               />
@@ -372,7 +374,7 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                 y1={padY}
                 x2={getX(points.findIndex((p) => p.date === activePoint.date))}
                 y2={padY + chartH}
-                stroke="rgba(255,255,255,0.28)"
+                stroke="rgba(51, 65, 85, 0.3)"
                 strokeWidth="1"
               />
             )}
@@ -394,9 +396,7 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
               points.map((p, idx) => {
                 if (idx === 0) return null;
                 const prev = points[idx - 1];
-                // Highlight rising/peak tip segments when there's a usage surge
                 if (p.isSpike && p.value > prev.value) {
-                  // Draw bright highlight on the upper 45% tip of the rising spike segment
                   const tipStartX = prev.x + (p.x - prev.x) * 0.55;
                   const tipStartY = prev.y + (p.y - prev.y) * 0.55;
                   return (
@@ -423,8 +423,8 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                 y1={points[points.length - 2].y + (lastPoint.y - points[points.length - 2].y) * 0.5}
                 x2={lastPoint.x}
                 y2={lastPoint.y}
-                stroke="#ffffff"
-                strokeWidth="3"
+                stroke={brightTipColor}
+                strokeWidth="3.8"
                 strokeLinecap="round"
                 filter={`url(#glow-${id})`}
               />
@@ -459,8 +459,8 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
                   onClick={() => onSelectDate(pt.date)}
                   className={`px-1.5 py-0.5 rounded transition ${
                     isPeak
-                      ? 'bg-rose-600 text-white font-black shadow-sm shadow-rose-900/50'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-rose-600 text-white font-black shadow-sm'
+                      : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
                   {formatShortDate(pt.date)}
@@ -474,22 +474,22 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
 
       {/* Footer Metrics */}
       {points.length > 0 && (
-        <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-white/10 text-center">
+        <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-gray-200/60 text-center">
           <div>
-            <div className="text-[10px] font-medium text-slate-400">Rata-rata/Hari</div>
-            <div className="text-[11px] font-black text-white mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-gray-500">Rata-rata/Hari</div>
+            <div className="text-[11px] font-black text-gray-900 mt-0.5 truncate">
               {isCurrency ? formatRupiah(avg) : `${formatDecimal(avg)} ${unit}`}
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-medium text-rose-300">Tertinggi</div>
-            <div className="text-[11px] font-black text-rose-400 mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-rose-600">Tertinggi</div>
+            <div className="text-[11px] font-black text-rose-600 mt-0.5 truncate">
               {isCurrency ? formatRupiah(maxVal) : `${formatDecimal(maxVal)} ${unit}`}
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-medium text-slate-400">Total Periode</div>
-            <div className="text-[11px] font-black text-amber-300 mt-0.5 truncate">
+            <div className="text-[10px] font-medium text-gray-500">Total Periode</div>
+            <div className="text-[11px] font-black text-blue-700 mt-0.5 truncate">
               {isCurrency ? formatRupiah(total) : `${formatDecimal(total)} ${unit}`}
             </div>
           </div>
@@ -497,13 +497,13 @@ const TrendlineCard: React.FC<TrendlineCardProps> = ({
       )}
 
       {/* REMARK SECTION directly below each daily dashboard card */}
-      <div className="mt-3 rounded-xl bg-rose-950/40 border border-rose-500/30 px-3 py-2.5 flex items-start gap-2">
-        <span className="text-rose-400 text-xs font-black mt-0.5 shrink-0">📌</span>
-        <div className="text-[11px] leading-relaxed text-slate-200">
-          <span className="font-black text-rose-300 uppercase tracking-wide mr-1">Remark:</span>
-          <span>{remarkText}</span>
+      <div className="mt-3 rounded-xl bg-rose-50/85 border border-rose-200 px-3 py-2.5 flex items-start gap-2">
+        <span className="text-rose-500 text-xs font-black mt-0.5 shrink-0">📌</span>
+        <div className="text-[11px] leading-relaxed text-gray-700">
+          <span className="font-black text-rose-700 uppercase tracking-wide mr-1">Remark:</span>
+          <span className="font-semibold text-gray-800">{remarkText}</span>
           {peakPoint && (
-            <span className="block text-[10px] text-rose-300/90 font-semibold mt-0.5">
+            <span className="block text-[10px] text-rose-700 font-semibold mt-0.5">
               Puncak tertinggi:{' '}
               <span className="inline-block bg-rose-600 text-white font-black px-1.5 py-0.2 rounded">
                 Tgl {getDayNumber(peakPoint.date)} ({formatShortDate(peakPoint.date)})
@@ -601,17 +601,10 @@ export default function DailyDashboardPage() {
   }, [series]);
 
   return (
-    <div className="min-h-screen pb-28 bg-gradient-to-b from-[#0b1c30] via-[#101e36] to-[#08101e] relative overflow-x-hidden">
-      {/* Decorative Ambient Glow Background */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl" />
-        <div className="absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="absolute bottom-10 left-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
-      </div>
-
+    <div className="min-h-screen pb-28 bg-gray-50">
       <Header
         badge="Dashboard Harian"
-        badgeColor="bg-amber-100 text-amber-800"
+        badgeColor="bg-indigo-100 text-indigo-700"
         title="Tren Pemakaian Harian"
         subtitle="Grafik trendline konsumsi & biaya harian — tanggal tertinggi ditandai merah."
         rightElement={
@@ -624,25 +617,25 @@ export default function DailyDashboardPage() {
         }
       />
 
-      <main className="max-w-md mx-auto px-4 pt-4 space-y-4 relative z-10">
+      <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
         {/* Controls: Month Selector + Range Switcher */}
-        <div className="bg-white/[0.07] backdrop-blur-md rounded-2xl p-3 shadow-lg border border-white/10 flex items-center justify-between gap-2">
+        <div className="bg-white/85 backdrop-blur-md rounded-2xl p-3 shadow-sm border border-gray-100 flex items-center justify-between gap-2">
           <select
             value={selectedMonth}
             onChange={(e) => {
               setSelectedMonth(e.target.value);
               setSelectedDate(null);
             }}
-            className="text-xs font-bold text-white bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-400"
+            className="text-xs font-bold text-gray-900 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500"
           >
             {monthsList.map((m) => (
-              <option key={m.value} value={m.value} className="bg-slate-900 text-white">
+              <option key={m.value} value={m.value}>
                 {m.label}
               </option>
             ))}
           </select>
 
-          <div className="flex items-center gap-1 bg-slate-950/60 p-1 rounded-xl border border-white/10">
+          <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
             {(
               [
                 { id: '7d', label: '7H' },
@@ -656,8 +649,8 @@ export default function DailyDashboardPage() {
                 onClick={() => setRange(r.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
                   range === r.id
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-white text-blue-700 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-900'
                 }`}
               >
                 {r.label}
@@ -666,41 +659,41 @@ export default function DailyDashboardPage() {
           </div>
         </div>
 
-        {/* Hero Summary Card */}
-        <div className="bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-indigo-950/90 backdrop-blur-md rounded-2xl p-4 text-white shadow-xl border border-amber-400/25">
+        {/* Hero Summary Card (Bright Translucent Gradient) */}
+        <div className="bg-gradient-to-br from-sky-100/75 via-indigo-50/70 to-amber-100/70 backdrop-blur-md rounded-2xl p-4 text-gray-900 shadow-sm border border-indigo-200/70">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
               Rata-rata Beban Harian ({periodStats.days} Hari)
             </span>
             {isSyncing && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-200 bg-white/10 px-2 py-0.5 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-white/70 px-2 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
                 Sync...
               </span>
             )}
           </div>
 
-          <div className="text-2xl font-black tracking-tight text-white">
+          <div className="text-2xl font-black tracking-tight text-gray-900">
             {formatRupiah(periodStats.avgDailyCost)}
-            <span className="text-xs font-semibold text-slate-300 ml-1">/ hari</span>
+            <span className="text-xs font-semibold text-gray-500 ml-1">/ hari</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 mt-3 pt-3 border-t border-white/10 text-xs">
-            <div className="bg-rose-500/15 border border-rose-500/30 rounded-xl p-2.5">
-              <div className="text-[10px] text-rose-200 font-semibold">Puncak Tertinggi</div>
-              <div className="font-black text-rose-300 mt-0.5">
+          <div className="grid grid-cols-2 gap-2.5 mt-3 pt-3 border-t border-indigo-200/50 text-xs">
+            <div className="bg-rose-50/80 border border-rose-200 rounded-xl p-2.5">
+              <div className="text-[10px] text-rose-700 font-semibold">Puncak Tertinggi</div>
+              <div className="font-black text-rose-700 mt-0.5">
                 {periodStats.peakDay ? formatRupiah(periodStats.peakDay.grandTotal) : '—'}
               </div>
               <div className="text-[10px] font-black text-white bg-rose-600 inline-block px-1.5 py-0.5 rounded mt-1">
                 {periodStats.peakDay ? formatShortDate(periodStats.peakDay.date) : '—'}
               </div>
             </div>
-            <div className="bg-white/5 border border-white/10 rounded-xl p-2.5">
-              <div className="text-[10px] text-slate-300 font-semibold">Catatan Terakhir</div>
-              <div className="font-black text-emerald-300 mt-0.5">
+            <div className="bg-white/70 border border-white/80 rounded-xl p-2.5">
+              <div className="text-[10px] text-gray-500 font-semibold">Catatan Terakhir</div>
+              <div className="font-black text-emerald-700 mt-0.5">
                 {periodStats.latestDay ? formatRupiah(periodStats.latestDay.grandTotal) : '—'}
               </div>
-              <div className="text-[10px] text-slate-300 mt-1">
+              <div className="text-[10px] text-gray-500 mt-1">
                 {periodStats.latestDay ? formatShortDate(periodStats.latestDay.date) : ''}
               </div>
             </div>
@@ -725,8 +718,8 @@ export default function DailyDashboardPage() {
               onClick={() => setCategoryFilter(cat.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
                 categoryFilter === cat.id
-                  ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
-                  : 'bg-white/[0.07] text-slate-200 border-white/10 hover:bg-white/15'
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-100'
               }`}
             >
               {cat.label}
@@ -735,9 +728,9 @@ export default function DailyDashboardPage() {
         </div>
 
         {loading && series.length === 0 ? (
-          <div className="bg-white/[0.07] rounded-2xl p-8 text-center border border-white/10">
-            <div className="w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-xs font-semibold text-slate-300">Memuat grafik trendline harian...</p>
+          <div className="bg-white rounded-2xl p-8 text-center border border-gray-100 shadow-sm">
+            <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            <p className="text-xs font-semibold text-gray-500">Memuat grafik trendline harian...</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -750,10 +743,11 @@ export default function DailyDashboardPage() {
                 subtitle="Akumulasi biaya listrik, air, gas, fuel & operasional per hari"
                 unit="Rp"
                 isCurrency={true}
-                strokeColor="#60a5fa"
-                brightTipColor="#fef08a"
+                strokeColor="#2563eb"
+                brightTipColor="#facc15"
                 fillColor="#3b82f6"
-                badgeBg="bg-blue-400"
+                badgeBg="bg-blue-600"
+                cardBgClass="bg-gradient-to-br from-blue-100/60 via-white/80 to-indigo-100/60 border-blue-200/70"
                 data={series.map((d) => ({ date: d.date, value: d.grandTotal }))}
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
@@ -768,10 +762,11 @@ export default function DailyDashboardPage() {
                 categoryName="listrik"
                 subtitle="Pemakaian kWh per hari & garis tren linear (dashed)"
                 unit="kWh"
-                strokeColor="#f59e0b"
-                brightTipColor="#fef9c3"
+                strokeColor="#d97706"
+                brightTipColor="#fbbf24"
                 fillColor="#f59e0b"
-                badgeBg="bg-amber-400"
+                badgeBg="bg-amber-500"
+                cardBgClass="bg-gradient-to-br from-amber-100/65 via-white/80 to-yellow-100/60 border-amber-200/70"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.electricityConsumption,
@@ -790,10 +785,11 @@ export default function DailyDashboardPage() {
                 categoryName="air"
                 subtitle="Pemakaian m³ per hari & garis tren linear (dashed)"
                 unit="m³"
-                strokeColor="#38bdf8"
-                brightTipColor="#e0f2fe"
+                strokeColor="#0284c7"
+                brightTipColor="#22d3ee"
                 fillColor="#0ea5e9"
-                badgeBg="bg-sky-400"
+                badgeBg="bg-sky-500"
+                cardBgClass="bg-gradient-to-br from-sky-100/65 via-white/80 to-cyan-100/60 border-sky-200/70"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.waterConsumption,
@@ -812,10 +808,11 @@ export default function DailyDashboardPage() {
                 categoryName="gas"
                 subtitle="Pemakaian m³ per hari & garis tren linear (dashed)"
                 unit="m³"
-                strokeColor="#818cf8"
-                brightTipColor="#e0e7ff"
+                strokeColor="#4f46e5"
+                brightTipColor="#a78bfa"
                 fillColor="#6366f1"
-                badgeBg="bg-indigo-400"
+                badgeBg="bg-indigo-500"
+                cardBgClass="bg-gradient-to-br from-indigo-100/65 via-white/80 to-violet-100/60 border-indigo-200/70"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.gasConsumption,
@@ -834,10 +831,11 @@ export default function DailyDashboardPage() {
                 categoryName="solar genset"
                 subtitle="Pemakaian solar genset (Liter/hari)"
                 unit="Liter"
-                strokeColor="#fb923c"
-                brightTipColor="#ffedd5"
+                strokeColor="#ea580c"
+                brightTipColor="#fb923c"
                 fillColor="#f97316"
-                badgeBg="bg-orange-400"
+                badgeBg="bg-orange-500"
+                cardBgClass="bg-gradient-to-br from-orange-100/65 via-white/80 to-amber-100/60 border-orange-200/70"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.fuelLiters,
@@ -857,10 +855,11 @@ export default function DailyDashboardPage() {
                 subtitle="Pengeluaran kasir operasional harian (Rp)"
                 unit="Rp"
                 isCurrency={true}
-                strokeColor="#34d399"
-                brightTipColor="#d1fae5"
+                strokeColor="#059669"
+                brightTipColor="#34d399"
                 fillColor="#10b981"
-                badgeBg="bg-emerald-400"
+                badgeBg="bg-emerald-500"
+                cardBgClass="bg-gradient-to-br from-emerald-100/65 via-white/80 to-teal-100/60 border-emerald-200/70"
                 data={series.map((d) => ({
                   date: d.date,
                   value: d.opexAmount,
