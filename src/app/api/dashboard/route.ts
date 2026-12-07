@@ -187,7 +187,7 @@ export async function GET(req: NextRequest) {
       ...sortedOpex.map((o) => o.date),
     ])).sort();
 
-    const recentDailyExpenses = allDates.slice(-14).reverse().map((d) => {
+    const buildDailyEntry = (d: string) => {
       const r = sortedReadings.find((x) => x.date === d);
       const f = sortedFuels.find((x) => x.date === d);
       const o = sortedOpex.find((x) => x.date === d);
@@ -218,7 +218,10 @@ export async function GET(req: NextRequest) {
         energySubtotal: eCost + wCost + gCost + sCost,
         grandTotal: totalDaily,
       };
-    });
+    };
+
+    const recentDailyExpenses = allDates.slice(-14).reverse().map(buildDailyEntry);
+    const monthDailySeries = allDates.filter((d) => d.startsWith(month)).map(buildDailyEntry);
 
     return NextResponse.json({
       targetDate,
@@ -330,6 +333,7 @@ export async function GET(req: NextRequest) {
         },
       },
       recentDailyExpenses,
+      monthDailySeries,
       recentReadings: sortedReadings.slice(-10).reverse(),
       alerts: {
         activeSpikes,

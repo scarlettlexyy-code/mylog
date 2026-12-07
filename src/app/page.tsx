@@ -288,7 +288,7 @@ export default function DashboardPage() {
                 {getGreeting()}, Supervisor 👋
               </h2>
               <p className="text-xs text-gray-400 mt-0.5">
-                Monitoring energi &amp; beban operasional Agranusa Signature Villa.
+                Dashboard Bulanan — Monitoring energi &amp; beban operasional Agranusa Signature Villa.
               </p>
             </div>
             <Link
@@ -300,6 +300,22 @@ export default function DashboardPage() {
                 <path d="M19 11h-6V5h-2v6H5v2h6v6h2v-6h6z" />
               </svg>
               + Catat Log
+            </Link>
+          </div>
+
+          {/* Quick Switcher: Dashboard Bulanan vs Dashboard Harian (Trendline) */}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="bg-blue-600 text-white rounded-xl px-3 py-2 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+              <span>📊</span>
+              <span>Dashboard Bulanan</span>
+            </div>
+            <Link
+              href="/daily"
+              prefetch={true}
+              className="bg-white text-indigo-700 border border-indigo-200 rounded-xl px-3 py-2 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-indigo-50 transition shadow-sm"
+            >
+              <span>📈</span>
+              <span>Dashboard Harian</span>
             </Link>
           </div>
         </div>

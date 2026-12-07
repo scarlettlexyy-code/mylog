@@ -10,6 +10,7 @@ export const CACHE_KEYS = {
   INPUT_PREFIX: 'mylog_cache_input_v1_',
   LAPORAN_PREFIX: 'mylog_cache_laporan_v1_',
   ANGGARAN_DASH_PREFIX: 'mylog_cache_anggaran_dash_v1_',
+  DAILY_PREFIX: 'mylog_cache_daily_v1_',
 } as const;
 
 /**
@@ -53,7 +54,8 @@ export function invalidateOperationalCaches(): void {
         k === CACHE_KEYS.DASHBOARD ||
         k === CACHE_KEYS.AUDIT ||
         k.startsWith(CACHE_KEYS.LAPORAN_PREFIX) ||
-        k.startsWith(CACHE_KEYS.ANGGARAN_DASH_PREFIX)
+        k.startsWith(CACHE_KEYS.ANGGARAN_DASH_PREFIX) ||
+        k.startsWith(CACHE_KEYS.DAILY_PREFIX)
       ) {
         keysToRemove.push(k);
       }
